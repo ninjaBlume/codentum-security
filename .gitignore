@@ -1,0 +1,10 @@
+/codentum-security
+/codentum-security.exe
+/dist/
+*.test
+security-audit*.json
+security-audit*.sarif
+security-audit*.html
+security-audit*.md
+codentum-security.json
+__pycache__/

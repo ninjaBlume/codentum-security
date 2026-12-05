@@ -1,0 +1,1 @@
+{"name":"codentum/security-fixture","require":{"symfony/http-foundation":"2.8.0"},"config":{"audit":{"block-insecure":false}}}

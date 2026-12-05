@@ -1,0 +1,7 @@
+{
+  "name": "codentum-security",
+  "version": "0.12.0",
+  "description": "Optional Claude interface for the independent Codentum Security Go CLI",
+  "author": {"name": "Codentum Security"},
+  "license": "MIT"
+}

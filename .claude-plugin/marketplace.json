@@ -1,0 +1,14 @@
+{
+  "name": "codentum-security-marketplace",
+  "owner": {
+    "name": "Codentum Security"
+  },
+  "plugins": [
+    {
+      "name": "codentum-security",
+      "source": "./",
+      "description": "Read-only application security audit"
+    }
+  ],
+  "description": "Local read-only application security audits"
+}

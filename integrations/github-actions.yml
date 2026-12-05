@@ -1,0 +1,28 @@
+# Local-source example for a repository containing the reviewed Codentum Security sources.
+# This job exercises report generation. A real audit pipeline must provision its selected scanners.
+name: Codentum Security
+on: [workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: 'stable'
+          cache: false
+      - run: go build -o codentum-security ./cmd/codentum-security
+      - run: ./codentum-security audit --target . --format sarif --output security.sarif
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: security-sarif
+          path: security.sarif
+          retention-days: 3
+# Inspect statuses: missing scanners are SKIPPED, not a passing security scan.
+# Uploading to GitHub Code Scanning requires appropriate permissions, entitlement,
+# SARIF compatibility testing, and a separately reviewed upload step.

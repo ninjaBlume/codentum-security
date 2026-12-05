@@ -1,0 +1,4 @@
+# Merge into Codex config; replace the root with the authorized absolute path.
+[mcp_servers.codentum-security]
+command = "codentum-security"
+args = ["mcp", "--root", "/ABSOLUTE/PATH/TO/PROJECT"]
