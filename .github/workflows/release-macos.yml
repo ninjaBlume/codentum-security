@@ -1,0 +1,111 @@
+name: Publish macOS package
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag with a published GitHub Release
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: release-macos-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+      GOTOOLCHAIN: local
+    steps:
+      - name: Validate release tag
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo 'Expected a version tag such as v0.12.0.' >&2
+            exit 1
+          fi
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Build and exercise the Apple Silicon package
+        run: |
+          test "$(uname -m)" = arm64
+          package_dir="$RUNNER_TEMP/codentum-package"
+          mkdir -p "$package_dir"
+          go mod verify
+          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -buildvcs=false \
+            -o "$package_dir/codentum-security" ./cmd/codentum-security
+          test "$("$package_dir/codentum-security" version)" = "codentum-security ${RELEASE_TAG#v} darwin arm64"
+          "$package_dir/codentum-security" scan --tool openapi --target testdata/e2e \
+            --fail-on-incomplete --format json > "$RUNNER_TEMP/openapi-smoke.json"
+          jq -e '.checks[0].status == "completed" and any(.findings[]; .rule == "anonymous-operation")' \
+            "$RUNNER_TEMP/openapi-smoke.json" > /dev/null
+          cp LICENSE "$package_dir/"
+          mkdir -p "$package_dir/licenses/go-yaml-v3"
+          cp licenses/go-yaml-v3/{LICENSE,NOTICE} "$package_dir/licenses/go-yaml-v3/"
+          (
+            cd "$package_dir" || exit 1
+            zip -X "$RUNNER_TEMP/codentum-security-macos-arm64.zip" \
+              codentum-security LICENSE licenses/go-yaml-v3/LICENSE licenses/go-yaml-v3/NOTICE
+          )
+          unzip -t "$RUNNER_TEMP/codentum-security-macos-arm64.zip"
+
+      - name: Upload and verify release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          archive=codentum-security-macos-arm64.zip
+          source_archive=codentum-security.zip
+          release_dir="$RUNNER_TEMP/current-release"
+          check_dir="$RUNNER_TEMP/verified-release"
+          mkdir -p "$release_dir" "$check_dir"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha)" = "$(git rev-parse HEAD)"
+          test "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = false
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$source_archive" \
+            --pattern SHA256SUMS --dir "$release_dir"
+          (
+            cd "$release_dir" || exit 1
+            grep -E '^[0-9a-f]{64}  codentum-security\.zip$' SHA256SUMS | shasum -a 256 -c -
+          )
+
+          assets="$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+          if printf '%s\n' "$assets" | grep -Fxq "$archive"; then
+            gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$archive" --dir "$release_dir"
+            unzip -p "$release_dir/$archive" codentum-security > "$release_dir/existing-binary"
+            cmp "$RUNNER_TEMP/codentum-package/codentum-security" "$release_dir/existing-binary"
+          else
+            cp "$RUNNER_TEMP/$archive" "$release_dir/"
+            gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "$release_dir/$archive"
+          fi
+
+          (
+            cd "$release_dir" || exit 1
+            shasum -a 256 "$source_archive" "$archive" > SHA256SUMS
+          )
+          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --clobber "$release_dir/SHA256SUMS"
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$source_archive" \
+            --pattern "$archive" --pattern SHA256SUMS --dir "$check_dir"
+          (
+            cd "$check_dir" || exit 1
+            shasum -a 256 -c SHA256SUMS
+          )
