@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/codentum-mark.svg" width="88" height="88" alt="Codentum Security shield">
+  <img src="assets/codentum-mark.svg" width="88" height="88" alt="Codentum logo">
 </p>
 
 <h1 align="center">Codentum Security</h1>
